@@ -1,33 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Главная — Видеохостинг</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
 
-{% extends "base.html" %}
+<header>
+    <nav>
+        <a href="{{ url_for('home') }}">Главная</a>
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">+</a>
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админка</a>
+            {% endif %}
+            <span>{{ current_user.nickname }}</span>
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        {% else %}
+            <span style="margin-left: auto;"></span>
+            <a href="{{ url_for('login') }}">Вход</a>
+            <a href="{{ url_for('register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
 
-{% block title %}Главная{% endblock %}
+<main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="message {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
 
-{% block content %}
+    <div class="section-title">Рекомендованные</div>
 
-<div class="container">
+    <div class="video-grid">
+        {% for video in videos %}
+        <div class="video-card">
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
+                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
+            </a>
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
+                {{ video.title }}
+            </a>
+            <div class="video-meta">{{ video.author.nickname }}</div>
+            <div class="video-meta">{{ video.created_at.strftime('%d.%m.%Y %H:%M') }}</div>
+        </div>
+        {% else %}
+            <p>Пока нет загруженных видеороликов.</p>
+        {% endfor %}
+    </div>
+</main>
 
-    <h1>VideoHost</h1>
-
-    {% if current_user.is_authenticated %}
-
-        <h2>Добро пожаловать, {{ current_user.nickname }}!</h2>
-
-        <p>Ваша роль: {{ current_user.role }}</p>
-
-        <a href="{{ url_for('profile') }}">Мой профиль</a>
-
-    {% else %}
-
-        <h2>Смотрите и загружайте видео</h2>
-
-        <p>Зарегистрируйтесь, чтобы пользоваться сервисом.</p>
-
-        <a href="{{ url_for('register') }}">Регистрация</a>
-        <a href="{{ url_for('login') }}">Войти</a>
-
-    {% endif %}
-
-</div>
-
-{% endblock %}
+</body>
+</html>

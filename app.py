@@ -1,5 +1,10 @@
+import os
+import re
+import uuid
+from datetime import datetime
+from functools import wraps
 
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import (
     LoginManager, UserMixin,
@@ -8,13 +13,15 @@ from flask_login import (
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import or_
-import re
 
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = "change-this-secret-key"
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///video_hosting.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["UPLOAD_FOLDER"] = os.path.join("static", "uploads")
+
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
 db = SQLAlchemy(app)
 
@@ -26,12 +33,80 @@ login_manager.login_message = "Сначала войдите в аккаунт."
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
-
     nickname = db.Column(db.String(50), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     password = db.Column(db.String(255), nullable=False)
-
     role = db.Column(db.String(20), default="user", nullable=False)
+
+    videos = db.relationship("Video", backref="author", lazy=True)
+
+
+class Category(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), unique=True, nullable=False)
+    videos = db.relationship("Video", backref="category", lazy=True)
+
+
+class Video(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    filename = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now, nullable=False)
+    restriction = db.Column(db.String(20), default="none", nullable=False)
+
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    category_id = db.Column(db.Integer, db.ForeignKey("category.id"), nullable=False)
+
+    likes = db.Column(db.Integer, default=0, nullable=False)
+    dislikes = db.Column(db.Integer, default=0, nullable=False)
+
+class Reaction(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    video_id = db.Column(db.Integer, db.ForeignKey("video.id"), nullable=False)
+    is_like = db.Column(db.Boolean, nullable=False) 
+
+
+class Comment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    text = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    video_id = db.Column(db.Integer, db.ForeignKey("video.id"), nullable=False)
+
+    author = db.relationship("User", backref="comments")
+
+
+    @property
+    def restriction_label(self):
+        labels = {
+            "none": "Нет ограничений",
+            "violation": "Нарушение",
+            "shadowban": "Теневой бан",
+            "ban": "Бан"
+        }
+        return labels.get(self.restriction, "Нет ограничений")
+
+
+
+with app.app_context():
+    db.create_all()
+
+    if not User.query.filter_by(nickname="admin").first():
+        admin_user = User(
+            nickname="admin",
+            email="admin@wsr.ru",
+            password=generate_password_hash("oiSD$83s4Fda23d_S23"),
+            role="admin"
+        )
+        db.session.add(admin_user)
+
+    if Category.query.count() == 0:
+        for cat in ["Игры", "Музыка", "Образование", "Юмор", "Технологии", "Спорт"]:
+            db.session.add(Category(name=cat))
+
+    db.session.commit()
 
 
 @login_manager.user_loader
@@ -39,19 +114,102 @@ def load_user(user_id):
     return db.session.get(User, int(user_id))
 
 
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated or current_user.role != "admin":
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+
 @app.route("/")
 def home():
-    return render_template("home.html")
+    videos = (
+        Video.query
+        .filter_by(restriction="none")
+        .order_by(Video.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    return render_template("home.html", videos=videos)
+
+
+@app.route("/my-videos")
+@login_required
+def my_videos():
+    videos = (
+        Video.query
+        .filter(Video.user_id == current_user.id, Video.restriction != "ban")
+        .all()
+    )
+    videos.sort(key=lambda v: v.likes + v.dislikes, reverse=True)
+    return render_template("my_videos.html", videos=videos)
+
+
+@app.route("/upload", methods=["GET", "POST"])
+@login_required
+def upload_video():
+    categories = Category.query.all()
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
+        category_id = request.form.get("category_id")
+        file = request.files.get("video_file")
+
+        errors = []
+
+        if not title:
+            errors.append("Введите название ролика.")
+
+        if not category_id or not db.session.get(Category, int(category_id)):
+            errors.append("Выберите категорию из списка.")
+
+        if not file or file.filename == "":
+            errors.append("Выберите видеофайл.")
+        elif not file.filename.lower().endswith(".mp4"):
+            errors.append("Видеофайл должен быть в формате mp4.")
+
+        if errors:
+            for error in errors:
+                flash(error, "error")
+            return render_template(
+                "upload.html",
+                categories=categories,
+                title=title,
+                description=description,
+                selected_category=category_id
+            )
+
+        unique_filename = f"{uuid.uuid4().hex}.mp4"
+        file.save(os.path.join(app.config["UPLOAD_FOLDER"], unique_filename))
+
+        video = Video(
+            title=title,
+            description=description,
+            filename=unique_filename,
+            category_id=int(category_id),
+            user_id=current_user.id,
+            restriction="none"
+        )
+        db.session.add(video)
+        db.session.commit()
+
+        flash("Видеоролик успешно загружен!", "success")
+        return redirect(url_for("my_videos"))
+
+    return render_template("upload.html", categories=categories)
+
 
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-
     if current_user.is_authenticated:
         return redirect(url_for("home"))
 
     if request.method == "POST":
-
         nickname = request.form.get("nickname", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
@@ -61,7 +219,6 @@ def register():
 
         if not nickname:
             errors.append("Введите никнейм.")
-
         if len(nickname) > 50:
             errors.append("Никнейм должен быть не длиннее 50 символов.")
 
@@ -79,38 +236,26 @@ def register():
             errors.append("Пароли не совпадают.")
 
         existing_user = User.query.filter(
-            or_(
-                User.nickname == nickname,
-                User.email == email
-            )
+            or_(User.nickname == nickname, User.email == email)
         ).first()
 
         if existing_user:
             if existing_user.nickname == nickname:
                 errors.append("Такой никнейм уже занят.")
-
             if existing_user.email == email:
                 errors.append("Такой email уже зарегистрирован.")
 
         if errors:
             for error in errors:
                 flash(error, "error")
-
-            return render_template(
-                "register.html",
-                nickname=nickname,
-                email=email
-            )
-
-        hashed_password = generate_password_hash(password)
+            return render_template("register.html", nickname=nickname, email=email)
 
         user = User(
             nickname=nickname,
             email=email,
-            password=hashed_password,
+            password=generate_password_hash(password),
             role="user"
         )
-
         db.session.add(user)
         db.session.commit()
 
@@ -122,48 +267,130 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-
     if current_user.is_authenticated:
         return redirect(url_for("home"))
 
     if request.method == "POST":
-
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
-        user = User.query.filter_by(email=email).first()
+        user = User.query.filter(
+            or_(User.email == email, User.nickname == email)
+        ).first()
 
         if user and check_password_hash(user.password, password):
-
             login_user(user)
-
             flash("Вы успешно вошли!", "success")
+            if user.role == "admin":
+                return redirect(url_for("admin_videos"))
             return redirect(url_for("home"))
 
         flash("Неверный email или пароль.", "error")
 
     return render_template("login.html")
 
+@app.route("/video/<int:video_id>", methods=["GET", "POST"])
+def video_detail(video_id):
+    video = db.session.get(Video, video_id)
+    if not video:
+        abort(404)
 
-@app.route("/logout", methods=["POST"])
+    
+    is_admin = current_user.is_authenticated and current_user.role == "admin"
+    if video.restriction in ("violation", "ban") and not is_admin:
+        abort(403)
+
+    if request.method == "POST":
+        if not current_user.is_authenticated:
+            return redirect(url_for("login"))
+
+        text = request.form.get("text", "").strip()
+        if not text:
+            flash("Комментарий не может быть пустым.", "error")
+        else:
+            comment = Comment(text=text, user_id=current_user.id, video_id=video.id)
+            db.session.add(comment)
+            db.session.commit()
+            return redirect(url_for("video_detail", video_id=video.id))
+
+    comments = (
+        Comment.query
+        .filter_by(video_id=video.id)
+        .order_by(Comment.created_at.desc())
+        .all()
+    )
+
+    user_reaction = None
+    if current_user.is_authenticated:
+        reaction = Reaction.query.filter_by(user_id=current_user.id, video_id=video.id).first()
+        if reaction:
+            user_reaction = "like" if reaction.is_like else "dislike"
+
+    return render_template("video.html", video=video, comments=comments, user_reaction=user_reaction)
+
+
+@app.route("/video/<int:video_id>/react", methods=["POST"])
+@login_required
+def react_video(video_id):
+    video = db.session.get(Video, video_id)
+    if not video:
+        abort(404)
+
+    action = request.form.get("action")
+    if action not in ("like", "dislike"):
+        return redirect(url_for("video_detail", video_id=video.id))
+
+    is_like = (action == "like")
+    existing = Reaction.query.filter_by(user_id=current_user.id, video_id=video.id).first()
+
+    if existing:
+        if existing.is_like == is_like:
+            db.session.delete(existing)
+        else:
+            existing.is_like = is_like
+    else:
+        db.session.add(Reaction(user_id=current_user.id, video_id=video.id, is_like=is_like))
+
+    db.session.commit()
+
+    video.likes = Reaction.query.filter_by(video_id=video.id, is_like=True).count()
+    video.dislikes = Reaction.query.filter_by(video_id=video.id, is_like=False).count()
+    db.session.commit()
+
+    return redirect(url_for("video_detail", video_id=video.id))
+
+
+@app.route("/logout", methods=["GET", "POST"])
 @login_required
 def logout():
-
     logout_user()
-
     flash("Вы вышли из аккаунта.", "success")
     return redirect(url_for("login"))
 
 
-@app.route("/profile")
-@login_required
-def profile():
-    return f"Привет, {current_user.nickname}!"
+
+@app.route("/admin")
+@admin_required
+def admin_videos():
+    videos = Video.query.order_by(Video.created_at.desc()).all()
+    return render_template("admin.html", videos=videos)
+
+
+@app.route("/admin/video/<int:video_id>/restrict", methods=["POST"])
+@admin_required
+def set_restriction(video_id):
+    video = db.session.get(Video, video_id)
+    if not video:
+        abort(404)
+
+    new_status = request.form.get("restriction")
+    if new_status in ("none", "violation", "shadowban", "ban"):
+        video.restriction = new_status
+        db.session.commit()
+        flash("Статус ролика обновлен.", "success")
+
+    return redirect(url_for("admin_videos"))
 
 
 if __name__ == "__main__":
-
-    with app.app_context():
-        db.create_all()
-
     app.run(debug=True)

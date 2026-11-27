@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Панель администратора — Видеохостинг</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+    <div><strong>Видеохостинг | Админ-панель</strong></div>
+    <nav style="display: flex; align-items: center;">
+        <a href="{{ url_for('home') }}">На главную</a>
+        <form action="{{ url_for('logout') }}" method="POST" style="margin: 0;">
+            <button type="submit">Выход</button>
+        </form>
+    </nav>
+</header>
+
+<div class="container">
+    <h1>Управление видеороликами</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if videos %}
+    <table>
+        <thead>
+            <tr>
+                <th>Видео</th>
+                <th>Название и описание</th>
+                <th>Автор / Категория</th>
+                <th>Дата загрузки</th>
+                <th>Текущий статус</th>
+                <th>Наложить ограничение</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for video in videos %}
+            <tr>
+                <td>
+                    <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" controls preload="metadata"></video>
+                </td>
+                <td>
+                    <strong>
+                        <a href="{{ url_for('video_detail', video_id=video.id) }}" target="_blank">{{ video.title }}</a>
+                    </strong>
+                    <p style="font-size: 13px; color: #64748b; margin: 5px 0 0;">
+                        {{ video.description or 'Без описания' }}
+                    </p>
+                </td>
+                <td>
+                    <div>Автор: <strong>{{ video.author.nickname }}</strong></div>
+                    <div style="font-size: 13px; color: #64748b;">Категория: {{ video.category.name }}</div>
+                </td>
+                <td>
+                    {{ video.created_at.strftime('%d.%m.%Y %H:%M') }}
+                </td>
+                <td>
+                    <span class="badge badge-{{ video.restriction }}">
+                        {{ video.restriction_label }}
+                    </span>
+                </td>
+                <td>
+                    <form class="restrict-form" action="{{ url_for('set_restriction', video_id=video.id) }}" method="POST">
+                        <select name="restriction">
+                            <option value="none" {% if video.restriction == 'none' %}selected{% endif %}>Нет ограничений</option>
+                            <option value="violation" {% if video.restriction == 'violation' %}selected{% endif %}>Нарушение</option>
+                            <option value="shadowban" {% if video.restriction == 'shadowban' %}selected{% endif %}>Теневой бан</option>
+                            <option value="ban" {% if video.restriction == 'ban' %}selected{% endif %}>Бан</option>
+                        </select>
+                        <button type="submit" class="btn-save">Сохранить</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+        <p>В системе пока нет загруженных видеороликов.</p>
+    {% endif %}
+</div>
+
+</body>
+</html>

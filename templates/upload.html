@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Загрузить видео</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="box">
+    <h2>Загрузка видеоролика</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST" enctype="multipart/form-data">
+        <label>Название ролика *</label>
+        <input type="text" name="title" value="{{ title or '' }}" required>
+
+        <label>Описание ролика</label>
+        <textarea name="description" rows="4">{{ description or '' }}</textarea>
+
+        <label>Категория ролика *</label>
+        <select name="category_id" required>
+            <option value="">-- Выберите категорию --</option>
+            {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if selected_category|string == cat.id|string %}selected{% endif %}>
+                    {{ cat.name }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <label>Видеофайл (только .mp4) *</label>
+        <input type="file" name="video_file" accept=".mp4,video/mp4" required>
+
+        <button type="submit">Загрузить</button>
+    </form>
+    <p><a href="{{ url_for('home') }}">← На главную</a></p>
+</div>
+</body>
+</html>

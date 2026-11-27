@@ -1,4 +1,3 @@
-
 * {
     box-sizing: border-box;
 }
@@ -6,29 +5,37 @@
 body {
     margin: 0;
     font-family: Arial, sans-serif;
-    background: #f3f4f6;
-    color: #222;
+    background: #ffffff;
+    color: #111111;
 }
 
 header {
     background: #171717;
-    padding: 18px 40px;
+    padding: 14px 32px;
 }
 
 nav {
+    max-width: 1120px;
+    margin: 0 auto;
     display: flex;
     align-items: center;
     gap: 20px;
 }
 
 nav a {
-    color: white;
+    color: #ffffff;
     text-decoration: none;
+    font-size: 14px;
+}
+
+nav a:hover {
+    text-decoration: underline;
 }
 
 nav span {
-    color: white;
+    color: #cccccc;
     margin-left: auto;
+    font-size: 14px;
 }
 
 nav form {
@@ -36,55 +43,79 @@ nav form {
 }
 
 main {
-    padding: 40px 20px;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 24px 32px;
 }
 
-.auth-container {
-    background: white;
-    max-width: 420px;
-    margin: 30px auto;
-    padding: 30px;
-    border-radius: 12px;
-    box-shadow: 0 4px 20px #00000010;
+.section-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0 0 16px;
+    color: #111111;
 }
 
-.auth-container h1 {
-    text-align: center;
-    margin-bottom: 25px;
+.video-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px 14px;
 }
 
-label {
+@media (max-width: 900px) {
+    .video-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.video-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.video-thumb {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000000;
     display: block;
-    margin-top: 15px;
-    margin-bottom: 7px;
+    overflow: hidden;
 }
 
-input {
+.video-thumb video {
     width: 100%;
-    padding: 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
-button {
-    background: #2563eb;
-    color: white;
-    border: none;
-    padding: 12px 18px;
-    border-radius: 6px;
-    cursor: pointer;
+.video-card-title {
+    margin-top: 8px;
+    margin-bottom: 4px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #111111;
+    text-decoration: none;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
-.auth-container button {
-    width: 100%;
-    margin-top: 25px;
+.video-card-title:hover {
+    color: #2563eb;
+}
+
+.video-meta {
+    font-size: 12px;
+    color: #606060;
+    line-height: 1.4;
 }
 
 .message {
-    max-width: 420px;
-    margin: 10px auto;
-    padding: 12px;
-    border-radius: 6px;
+    max-width: 460px;
+    margin: 0 auto 16px;
+    padding: 10px 14px;
+    font-size: 14px;
 }
 
 .error {
@@ -97,7 +128,167 @@ button {
     color: #166534;
 }
 
-.container {
-    max-width: 900px;
-    margin: auto;
+.auth-container {
+    background: #ffffff;
+    max-width: 440px;
+    margin: 20px auto;
+    padding: 28px;
+    border: 1px solid #e0e0e0;
+}
+
+.auth-container h1 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 20px;
+    text-align: center;
+}
+
+label {
+    display: block;
+    margin-top: 14px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="file"],
+textarea,
+select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cccccc;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+button {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+.auth-container button {
+    width: 100%;
+    margin-top: 22px;
+}
+
+.badge {
+    display: inline-block;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #eeeeee;
+}
+
+.badge-none { background: #dcfce7; color: #166534; }
+.badge-violation { background: #fef3c7; color: #92400e; }
+.badge-shadowban { background: #e0e7ff; color: #3730a3; }
+.badge-ban { background: #fee2e2; color: #991b1b; }
+
+.watch-player {
+    width: 100%;
+    max-width: 850px;
+    aspect-ratio: 16 / 9;
+    background: #000000;
+}
+
+.watch-player video {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.watch-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 12px 0 8px;
+}
+
+.reactions {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.btn-reaction {
+    background: #eeeeee;
+    color: #111111;
+}
+
+.btn-reaction.active {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.watch-description {
+    background: #f5f5f5;
+    padding: 12px;
+    font-size: 14px;
+    margin-bottom: 20px;
+    max-width: 850px;
+}
+
+.comments-section {
+    max-width: 850px;
+}
+
+.comment-item {
+    padding: 10px 0;
+    border-bottom: 1px solid #eeeeee;
+}
+
+.comment-header {
+    font-size: 12px;
+    color: #606060;
+    margin-bottom: 4px;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #e0e0e0;
+}
+
+.admin-table th,
+.admin-table td {
+    padding: 10px;
+    border-bottom: 1px solid #e0e0e0;
+    text-align: left;
+    font-size: 13px;
+}
+
+.admin-table th {
+    background: #f5f5f5;
+}
+
+.admin-table video {
+    width: 140px;
+    height: 78px;
+    background: #000000;
+    object-fit: cover;
+}
+
+.admin-form {
+    display: flex;
+    gap: 6px;
+}
+
+.admin-form select {
+    padding: 6px;
+    width: auto;
 }
