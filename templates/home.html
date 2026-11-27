@@ -1,0 +1,33 @@
+
+{% extends "base.html" %}
+
+{% block title %}Главная{% endblock %}
+
+{% block content %}
+
+<div class="container">
+
+    <h1>VideoHost</h1>
+
+    {% if current_user.is_authenticated %}
+
+        <h2>Добро пожаловать, {{ current_user.nickname }}!</h2>
+
+        <p>Ваша роль: {{ current_user.role }}</p>
+
+        <a href="{{ url_for('profile') }}">Мой профиль</a>
+
+    {% else %}
+
+        <h2>Смотрите и загружайте видео</h2>
+
+        <p>Зарегистрируйтесь, чтобы пользоваться сервисом.</p>
+
+        <a href="{{ url_for('register') }}">Регистрация</a>
+        <a href="{{ url_for('login') }}">Войти</a>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}
