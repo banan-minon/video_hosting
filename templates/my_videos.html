@@ -1,35 +1,141 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Мои видео</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои видео — VideoHost</title>
+
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-<div class="container">
-    <p><a href="{{ url_for('home') }}">← На главную</a> | <a href="{{ url_for('upload_video') }}">+ Загрузить видео</a></p>
-    <h1>Мои видео</h1>
 
-    {% if videos %}
-        <div class="grid">
-            {% for video in videos %}
-            <div class="card">
-                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" controls preload="metadata"></video>
-                <div class="card-body">
-                    <h3 style="margin: 0 0 8px;">{{ video.title }}</h3>
-                    <p style="margin: 0 0 10px; color: #334155; font-size: 14px;">{{ video.description or 'Без описания' }}</p>
-                    <div class="meta">👍 Лайков: <strong>{{ video.likes }}</strong> | 👎 Дизлайков: <strong>{{ video.dislikes }}</strong></div>
-                    <div class="meta">Дата загрузки: {{ video.created_at.strftime('%d-%m-%Y %H:%M') }}</div>
-                    <div class="meta">Категория: {{ video.category.name }}</div>
-                    <div class="meta">Статус: <span class="badge">{{ video.restriction_label }}</span></div>
-                </div>
+<header>
+    <nav>
+        <a href="{{ url_for('home') }}">VideoHost</a>
+
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">Загрузить видео</a>
+
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админ-панель</a>
+            {% endif %}
+
+            <span>{{ current_user.nickname }}</span>
+
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        {% else %}
+            <a href="{{ url_for('login') }}">Вход</a>
+            <a href="{{ url_for('register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
+
+<main>
+    <div class="my-videos-page">
+
+        <div class="my-videos-header">
+            <div>
+                <h1>Мои видео</h1>
+                <p class="upload-subtitle">
+                    Все ролики, которые вы загрузили
+                </p>
             </div>
-            {% endfor %}
+
+            <a href="{{ url_for('upload_video') }}"
+               class="add-video-btn">
+                + Загрузить
+            </a>
         </div>
-    {% else %}
-        <p>Вы еще не загрузили ни одного видеоролика.</p>
-    {% endif %}
-</div>
+
+        {% if videos %}
+
+            <div class="my-videos-list">
+
+                {% for video in videos %}
+
+                    <div class="my-video-card">
+
+                        <a href="{{ url_for('video_detail', video_id=video.id) }}"
+                           class="my-video-preview">
+
+                            <video
+                                src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+                                preload="metadata">
+                            </video>
+
+                        </a>
+
+                        <div class="my-video-info">
+
+                            <a href="{{ url_for('video_detail', video_id=video.id) }}"
+                               class="my-video-title">
+                                {{ video.title }}
+                            </a>
+
+                            <p class="my-video-description">
+                                {{ video.description or 'Без описания' }}
+                            </p>
+
+                            <div class="my-video-details">
+
+                                <span>
+                                    {{ video.created_at.strftime('%d-%m-%Y %H:%M') }}
+                                </span>
+
+                                <span>
+                                    {{ video.category.name }}
+                                </span>
+
+                                <span class="badge badge-{{ video.restriction }}">
+                                    {{ video.restriction_label }}
+                                </span>
+
+                            </div>
+
+                            <div class="my-video-stats">
+
+                                <span>
+                                    👍 {{ video.likes }}
+                                </span>
+
+                                <span>
+                                    👎 {{ video.dislikes }}
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        {% else %}
+
+            <div class="my-video-empty">
+                <h3>Здесь пока пусто</h3>
+
+                <p>
+                    Вы ещё не загрузили ни одного видеоролика.
+                </p>
+
+                <a href="{{ url_for('upload_video') }}"
+                   class="add-video-btn">
+                    Загрузить первое видео
+                </a>
+            </div>
+
+        {% endif %}
+
+    </div>
+</main>
+
 </body>
 </html>

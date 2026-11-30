@@ -1,25 +1,42 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Панель администратора — Видеохостинг</title>
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="admin-page">
 
-<header>
-    <div><strong>Видеохостинг | Админ-панель</strong></div>
-    <nav style="display: flex; align-items: center;">
-        <a href="{{ url_for('home') }}">На главную</a>
-        <form action="{{ url_for('logout') }}" method="POST" style="margin: 0;">
-            <button type="submit">Выход</button>
-        </form>
-    </nav>
+<header class="admin-header">
+    <div class="admin-header-inner">
+        <a class="admin-logo" href="{{ url_for('admin_videos') }}">
+            VideoHost <span>Админ-панель</span>
+        </a>
+
+        <nav class="admin-nav">
+            <a href="{{ url_for('home') }}">На главную</a>
+
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        </nav>
+    </div>
 </header>
 
-<div class="container">
-    <h1>Управление видеороликами</h1>
+<main class="admin-main">
+    <div class="admin-heading">
+        <div>
+            <h1>Управление видеороликами</h1>
+            <p>Просмотр загруженных видео и управление ограничениями</p>
+        </div>
+
+        <div class="admin-video-count">
+            Всего видео: {{ videos|length }}
+        </div>
+    </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -30,62 +47,119 @@
     {% endwith %}
 
     {% if videos %}
-    <table>
-        <thead>
-            <tr>
-                <th>Видео</th>
-                <th>Название и описание</th>
-                <th>Автор / Категория</th>
-                <th>Дата загрузки</th>
-                <th>Текущий статус</th>
-                <th>Наложить ограничение</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for video in videos %}
-            <tr>
-                <td>
-                    <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" controls preload="metadata"></video>
-                </td>
-                <td>
-                    <strong>
-                        <a href="{{ url_for('video_detail', video_id=video.id) }}" target="_blank">{{ video.title }}</a>
-                    </strong>
-                    <p style="font-size: 13px; color: #64748b; margin: 5px 0 0;">
-                        {{ video.description or 'Без описания' }}
-                    </p>
-                </td>
-                <td>
-                    <div>Автор: <strong>{{ video.author.nickname }}</strong></div>
-                    <div style="font-size: 13px; color: #64748b;">Категория: {{ video.category.name }}</div>
-                </td>
-                <td>
-                    {{ video.created_at.strftime('%d.%m.%Y %H:%M') }}
-                </td>
-                <td>
-                    <span class="badge badge-{{ video.restriction }}">
-                        {{ video.restriction_label }}
-                    </span>
-                </td>
-                <td>
-                    <form class="restrict-form" action="{{ url_for('set_restriction', video_id=video.id) }}" method="POST">
-                        <select name="restriction">
-                            <option value="none" {% if video.restriction == 'none' %}selected{% endif %}>Нет ограничений</option>
-                            <option value="violation" {% if video.restriction == 'violation' %}selected{% endif %}>Нарушение</option>
-                            <option value="shadowban" {% if video.restriction == 'shadowban' %}selected{% endif %}>Теневой бан</option>
-                            <option value="ban" {% if video.restriction == 'ban' %}selected{% endif %}>Бан</option>
-                        </select>
-                        <button type="submit" class="btn-save">Сохранить</button>
-                    </form>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th class="admin-video-column">Видео</th>
+                    <th class="admin-title-column">Название</th>
+                    <th class="admin-author-column">Автор / Категория</th>
+                    <th class="admin-date-column">Дата загрузки</th>
+                    <th class="admin-status-column">Статус</th>
+                    <th class="admin-control-column">Ограничение</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for video in videos %}
+                <tr>
+                    <td class="admin-video-cell">
+                        <a class="admin-video-preview"
+                           href="{{ url_for('video_detail', video_id=video.id) }}"
+                           target="_blank"
+                           title="Открыть видео">
+
+                            <video
+                                src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+                                preload="metadata"
+                                muted>
+                            </video>
+
+                            <span class="admin-play-icon">▶</span>
+                        </a>
+                    </td>
+
+                    <td class="admin-title-cell">
+                        <a class="admin-video-title"
+                           href="{{ url_for('video_detail', video_id=video.id) }}"
+                           target="_blank">
+                            {{ video.title }}
+                        </a>
+
+                        <p class="admin-video-description">
+                            {{ video.description or 'Без описания' }}
+                        </p>
+                    </td>
+
+                    <td>
+                        <div class="admin-author">
+                            {{ video.author.nickname }}
+                        </div>
+
+                        <div class="admin-category">
+                            {{ video.category.name }}
+                        </div>
+                    </td>
+
+                    <td class="admin-date-cell">
+                        {{ video.created_at.strftime('%d.%m.%Y') }}
+                        <span>
+                            {{ video.created_at.strftime('%H:%M') }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <span class="badge badge-{{ video.restriction }}">
+                            {{ video.restriction_label }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <form class="admin-form"
+                              action="{{ url_for('set_restriction', video_id=video.id) }}"
+                              method="POST">
+
+                            <select name="restriction">
+                                <option value="none"
+                                    {% if video.restriction == 'none' %}selected{% endif %}>
+                                    Нет ограничений
+                                </option>
+
+                                <option value="violation"
+                                    {% if video.restriction == 'violation' %}selected{% endif %}>
+                                    Нарушение
+                                </option>
+
+                                <option value="shadowban"
+                                    {% if video.restriction == 'shadowban' %}selected{% endif %}>
+                                    Теневой бан
+                                </option>
+
+                                <option value="ban"
+                                    {% if video.restriction == 'ban' %}selected{% endif %}>
+                                    Бан
+                                </option>
+                            </select>
+
+                            <button type="submit" class="btn-save">
+                                Сохранить
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
     {% else %}
-        <p>В системе пока нет загруженных видеороликов.</p>
+        <div class="admin-empty">
+            <div class="admin-empty-icon">▶</div>
+            <h2>Пока нет видеороликов</h2>
+            <p>Загруженные пользователями видео появятся здесь.</p>
+        </div>
     {% endif %}
-</div>
+</main>
 
 </body>
 </html>

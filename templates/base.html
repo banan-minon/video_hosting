@@ -17,6 +17,11 @@
         <a href="{{ url_for('home') }}">VideoHost</a>
 
         {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">Загрузить видео</a>
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админ-панель</a>
+            {% endif %}
             <span>Привет, {{ current_user.nickname }}</span>
 
             <form action="{{ url_for('logout') }}" method="POST">
