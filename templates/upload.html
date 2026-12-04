@@ -1,0 +1,122 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Загрузить видео</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+    <nav>
+        <a href="{{ url_for('home') }}">VideoHost</a>
+
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">Загрузить видео</a>
+
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админ-панель</a>
+            {% endif %}
+
+            <span>{{ current_user.nickname }}</span>
+
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        {% else %}
+            <a href="{{ url_for('login') }}">Вход</a>
+            <a href="{{ url_for('register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
+
+<main class="upload-container">
+    <div class="upload-header">
+        <h1>Загрузить видео</h1>
+        <p>Поделитесь своим видеороликом с другими пользователями</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST"
+          enctype="multipart/form-data"
+          class="upload-form">
+
+        <div class="form-group">
+            <label for="title">Название ролика <span>*</span></label>
+            <input
+                type="text"
+                id="title"
+                name="title"
+                value="{{ title or '' }}"
+                placeholder="Например, Мой первый ролик"
+                maxlength="100"
+                required>
+        </div>
+
+        <div class="form-group">
+            <label for="description">Описание</label>
+            <textarea
+                id="description"
+                name="description"
+                rows="5"
+                placeholder="Расскажите, о чём ваше видео...">{{ description or '' }}</textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="category_id">Категория <span>*</span></label>
+            <select id="category_id" name="category_id" required>
+                <option value="">Выберите категорию</option>
+
+                {% for cat in categories %}
+                    <option value="{{ cat.id }}"
+                        {% if selected_category|string == cat.id|string %}
+                            selected
+                        {% endif %}>
+                        {{ cat.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="video_file">Видеофайл <span>*</span></label>
+
+            <div class="upload-file-area">
+                <div class="upload-file-icon">＋</div>
+                <p class="upload-file-title">Выберите видео для загрузки</p>
+                <p class="upload-hint">Поддерживается только формат MP4</p>
+
+                <input
+                    type="file"
+                    id="video_file"
+                    name="video_file"
+                    accept=".mp4,video/mp4"
+                    required>
+            </div>
+        </div>
+
+        <div class="upload-form-footer">
+            <p><span>*</span> Обязательные поля</p>
+
+            <button type="submit" class="upload-submit-button">
+                Загрузить видео
+            </button>
+        </div>
+    </form>
+
+    <a class="upload-back-link" href="{{ url_for('home') }}">
+        ← Вернуться на главную
+    </a>
+</main>
+
+</body>
+</html>

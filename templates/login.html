@@ -1,0 +1,37 @@
+
+{% extends "base.html" %}
+
+{% block title %}Авторизация{% endblock %}
+
+{% block content %}
+
+<div class="auth-container">
+
+    <h1>Вход в аккаунт</h1>
+
+    <form method="POST">
+
+        <label>Email</label>
+        <input type="text"
+               name="email"
+               placeholder="Email или никнейм"
+               autocomplete="username"
+               required>
+
+        <label>Пароль</label>
+        <input type="password"
+               name="password"
+               required>
+
+        <button type="submit">Войти</button>
+
+    </form>
+
+    <p>
+        Нет аккаунта?
+        <a href="{{ url_for('register') }}">Зарегистрироваться</a>
+    </p>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ video.title }} — Видеохостинг</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+    <nav>
+        <a href="{{ url_for('home') }}">Главная</a>
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">+</a>
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админка</a>
+            {% endif %}
+            <span>{{ current_user.nickname }}</span>
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        {% else %}
+            <span style="margin-left: auto;"></span>
+            <a href="{{ url_for('login') }}">Вход</a>
+            <a href="{{ url_for('register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
+
+<main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="message {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="watch-player">
+        <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" controls autoplay></video>
+    </div>
+
+    <div class="watch-title">{{ video.title }}</div>
+    <div class="video-meta">
+        Автор: <strong>{{ video.author.nickname }}</strong> • Загружено: {{ video.created_at.strftime('%d.%m.%Y %H:%M') }}
+    </div>
+
+    <div class="reactions">
+        {% if current_user.is_authenticated %}
+            <form action="{{ url_for('react_video', video_id=video.id) }}" method="POST" style="margin: 0;">
+                <input type="hidden" name="action" value="like">
+                <button type="submit" class="btn-reaction {% if user_reaction == 'like' %}active{% endif %}">
+                    👍 {{ video.likes }}
+                </button>
+            </form>
+            <form action="{{ url_for('react_video', video_id=video.id) }}" method="POST" style="margin: 0;">
+                <input type="hidden" name="action" value="dislike">
+                <button type="submit" class="btn-reaction {% if user_reaction == 'dislike' %}active{% endif %}">
+                    👎 {{ video.dislikes }}
+                </button>
+            </form>
+        {% else %}
+            <span class="btn-reaction" style="padding: 8px 14px;">👍 {{ video.likes }}</span>
+            <span class="btn-reaction" style="padding: 8px 14px;">👎 {{ video.dislikes }}</span>
+        {% endif %}
+    </div>
+
+    <div class="watch-description">
+        {{ video.description or 'Описание отсутствует.' }}
+    </div>
+
+    <div class="comments-section">
+        <h3>Комментарии ({{ comments|length }})</h3>
+
+        {% if current_user.is_authenticated %}
+            <form method="POST" style="margin-bottom: 20px;">
+                <textarea name="text" placeholder="Оставьте комментарий..." required></textarea>
+                <button type="submit" style="margin-top: 8px;">Отправить</button>
+            </form>
+        {% else %}
+            <p class="video-meta"><a href="{{ url_for('login') }}">Войдите</a>, чтобы оставлять комментарии.</p>
+        {% endif %}
+
+        {% for comment in comments %}
+            <div class="comment-item">
+                <div class="comment-header">
+                    <strong>{{ comment.author.nickname }}</strong> • {{ comment.created_at.strftime('%d.%m.%Y %H:%M') }}
+                </div>
+                <div>{{ comment.text }}</div>
+            </div>
+        {% else %}
+            <p class="video-meta">Комментариев пока нет.</p>
+        {% endfor %}
+    </div>
+</main>
+
+</body>
+</html>

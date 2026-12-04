@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Главная — Видеохостинг</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<header>
+    <nav>
+        <a href="{{ url_for('home') }}">Главная</a>
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('my_videos') }}">Мои видео</a>
+            <a href="{{ url_for('upload_video') }}">+</a>
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('admin_videos') }}">Админка</a>
+            {% endif %}
+            <span>{{ current_user.nickname }}</span>
+            <form action="{{ url_for('logout') }}" method="POST">
+                <button type="submit">Выход</button>
+            </form>
+        {% else %}
+            <span style="margin-left: auto;"></span>
+            <a href="{{ url_for('login') }}">Вход</a>
+            <a href="{{ url_for('register') }}">Регистрация</a>
+        {% endif %}
+    </nav>
+</header>
+
+<main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="message {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="section-title">Последние видео</div>
+
+    <div class="video-grid">
+        {% for video in videos %}
+        <div class="video-card">
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
+                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
+            </a>
+            <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
+                {{ video.title }}
+            </a>
+            <div class="video-meta">{{ video.author.nickname }}</div>
+            <div class="video-meta">{{ video.created_at.strftime('%d.%m.%Y %H:%M') }}</div>
+        </div>
+        {% else %}
+            <p>Пока нет загруженных видеороликов.</p>
+        {% endfor %}
+    </div>
+</main>
+
+</body>
+</html>
