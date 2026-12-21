@@ -1,8 +1,8 @@
-@"
 venv/
+.venv/
 __pycache__/
 .pytest_cache/
-*.pyc
+*.py[cod]
 .env
 instance/
-"@ | Set-Content .gitignore
+results/

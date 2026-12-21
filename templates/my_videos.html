@@ -26,6 +26,7 @@
             <span>{{ current_user.nickname }}</span>
 
             <form action="{{ url_for('logout') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit">Выход</button>
             </form>
         {% else %}
@@ -65,7 +66,7 @@
 
                             <video
                                 src="{{ url_for('static', filename='uploads/' + video.filename) }}"
-                                preload="metadata">
+                                preload="none" loading="lazy">
                             </video>
 
                         </a>

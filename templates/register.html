@@ -10,6 +10,7 @@
     <h1>Регистрация</h1>
 
     <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <label>Никнейм</label>
         <input type="text"

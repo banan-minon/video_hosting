@@ -10,6 +10,7 @@
     <h1>Вход в аккаунт</h1>
 
     <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <label>Email</label>
         <input type="text"

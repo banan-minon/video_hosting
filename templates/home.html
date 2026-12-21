@@ -18,6 +18,7 @@
             {% endif %}
             <span>{{ current_user.nickname }}</span>
             <form action="{{ url_for('logout') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit">Выход</button>
             </form>
         {% else %}
@@ -43,7 +44,7 @@
         {% for video in videos %}
         <div class="video-card">
             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
-                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
+                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="none" loading="lazy"></video>
             </a>
             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
                 {{ video.title }}
