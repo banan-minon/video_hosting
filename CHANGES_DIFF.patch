@@ -2,16 +2,14 @@ diff --git a/.gitignore b/.gitignore
 index 35105bc..cef95a7 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -1,8 +1,8 @@
+@@ -1 +0,0 @@
 -@"
- venv/
+@@ -2,0 +2 @@ venv/
 +.venv/
- __pycache__/
- .pytest_cache/
+@@ -5 +5 @@ __pycache__/
 -*.pyc
 +*.py[cod]
- .env
- instance/
+@@ -8 +8 @@ instance/
 -"@ | Set-Content .gitignore
 \ No newline at end of file
 +results/
@@ -19,15 +17,11 @@ diff --git a/DEFECTS.md b/DEFECTS.md
 index a1da55e..a957e60 100644
 --- a/DEFECTS.md
 +++ b/DEFECTS.md
-@@ -5,8 +5,9 @@
- | DEF-01 | Высокий | Секретный ключ Flask был постоянной строкой в исходном коде. | **Исправлено:** ключ берётся из `SECRET_KEY`; если переменная не задана, генерируется случайный ключ для локального запуска. Для постоянного развёртывания нужно задать собственный `SECRET_KEY`. |
- | DEF-02 | Средний | Ранее загрузка проверяла только расширение и MIME, присланный браузером. | **Частично исправлено:** дополнительно проверяется сигнатура `ftyp` в начале файла. Это отсекает обычные файлы, переименованные в `.mp4`, но не заменяет полноценную проверку/декодирование видео. |
- | DEF-03 | Средний | Сервер всегда запускался с `debug=True`. | **Исправлено:** режим отладки включается только при `FLASK_DEBUG=1`. По умолчанию выключен. |
+@@ -8 +8,2 @@
 -| DEF-04 | Средний | Для POST-форм нет CSRF-защиты. | **Остаётся:** рекомендуется подключить Flask-WTF/CSRFProtect и добавить токены во все формы, меняющие данные. |
 +| DEF-04 | Средний | Для POST-форм не было CSRF-защиты. | **Исправлено:** подключён Flask-WTF CSRFProtect, токены добавлены во все POST-формы и GET logout устранён; pytest проверяет отказ без токена. |
 +| DEF-05 | Высокий | Ранее приложение создавало администратора с известным встроенным паролем. Существующая БД может уже содержать такую учётную запись. | Код bootstrap удалён; `flask init-admin` создаёт администратора из окружения, `flask reset-admin-password` вращает пароль только существующего admin. Перед использованием старой БД оператор обязан ротировать исторические учётные данные; аккаунты/данные автоматически не удаляются. |
- | NOTE-01 | Низкий | Просмотр видео и отправка комментария обрабатываются одним маршрутом `/video/<id>`. | Не блокирует работу. При дальнейшем развитии можно вынести комментарии в отдельный POST-маршрут. |
- 
+@@ -11,2 +12,2 @@
 -## Важное замечание
 -Автоматический набор тестов подготовлен, но в среде анализа не удалось запустить его: здесь отсутствуют Flask и Flask-SQLAlchemy, а доступ к установке пакетов недоступен. Поэтому фактические результаты появятся после запуска `pytest -v` на компьютере, где установлены зависимости проекта. Не отмечайте тесты как пройденные до такого запуска.
 +## Проверки
@@ -244,21 +238,19 @@ diff --git a/TEST_REPORT.md b/TEST_REPORT.md
 index 6f98b38..b65a6dd 100644
 --- a/TEST_REPORT.md
 +++ b/TEST_REPORT.md
-@@ -1,46 +1,30 @@
- # Отчёт о тестировании VideoHost
- 
--**Объект:** Flask-видеохостинг.  
--**Проверяемые области:** регистрация, авторизация, роли и доступ, видео, загрузка MP4, реакции, комментарии, административная панель.  
+@@ -3,3 +3 @@
+-**Объект:** Flask-видеохостинг.
+-**Проверяемые области:** регистрация, авторизация, роли и доступ, видео, загрузка MP4, реакции, комментарии, административная панель.
 -**Метод:** статический анализ исходного кода + подготовленные автоматизированные тесты pytest.
 +## Последний прогон
- 
+@@ -7 +5,5 @@
 -## Выполненные работы
 +- Pytest: **36 passed in 9.52s** (`python -m pytest -q` в виртуальном окружении).
 +- `python -m py_compile app.py locustfile.py`: успешно.
 +- `git diff --check`: успешно.
 +- Locust credential guard: без `VIDEOHOST_EMAIL`/`VIDEOHOST_PASSWORD` завершает запуск с exit code 1 и понятной ошибкой.
 +- Locust invalid credentials: остановлен с exit code 1; лог содержит сообщение об отказе авторизации. Валидные учётные данные приводят к HTTP 200 на защищённых маршрутах до нагрузки.
- 
+@@ -9,7 +11 @@
 -1. Изучены `app.py`, HTML-шаблоны и структура проекта.
 -2. Составлен тест-план (`TEST_PLAN.md`).
 -3. Подготовлен набор автоматических тестов в каталоге `tests/`.
@@ -267,10 +259,10 @@ index 6f98b38..b65a6dd 100644
 -6. Усилена проверка загружаемого MP4: кроме расширения и MIME проверяется сигнатура контейнера `ftyp`.
 -7. Составлен реестр дефектов (`DEFECTS.md`).
 +## Locust: фактический локальный тест
- 
+@@ -17 +13 @@
 -## Результаты
 +Дата: 21.12.2026 UTC. Отдельная SQLite-БД `instance/locust-practice-20261221.db`; 1 тестовый администратор, 6 категорий, без видео и комментариев. Flask development server, один процесс, localhost, 10 пользователей, spawn rate 2/с, 30 секунд на каждый тип пользователей. Это smoke/load test малого масштаба, не оценка production capacity. Машинные параметры/повторяемость времени старого теста не предоставлены.
- 
+@@ -19,6 +15,4 @@
 -| Вид проверки | Результат |
 -|---|---|
 -| Анализ исходного кода | Выполнен |
@@ -281,26 +273,26 @@ index 6f98b38..b65a6dd 100644
 +|---|---:|---:|---:|---:|---:|---:|
 +| AuthenticatedUser (включая login setup) | 186 | 0 | 11,38 мс | 5 мс | 110 мс* | 6,30 |
 +| AnonymousUser | 145 | 0 | 4,44 мс | 4 мс | 6 мс | 4,89 |
- 
+@@ -26 +20 @@
 -**Итог:** подготовка тестирования и первичный анализ выполнены. Полное прохождение тестирования пока не подтверждено. Для завершения необходимо запустить тесты в локальном виртуальном окружении и провести ручную проверку интерфейса.
 +\* p95 агрегата авторизованного сценария включает 10 разовых входов при старте пользователей (среднее POST login 106,20 мс); p95 повторных GET следует смотреть по маршрутам в CSV. Например GET `/` p95 6 мс, `/my-videos` p95 7 мс, `/upload` p95 14 мс. Это не сравнимо напрямую с прежним агрегатным значением, потому что состав запросов и условия не совпадают.
- 
+@@ -28 +22 @@
 -## Как получить фактический результат
 +CSV-артефакты: `LOAD_TEST_AUTHENTICATED.csv`, `LOAD_TEST_ANONYMOUS.csv`. Исходные данные предыдущего прогона остаются историческими; численный прирост не утверждается из-за неизвестных параметров исходного стенда.
- 
+@@ -30 +24 @@
 -В PowerShell из корневой папки проекта:
 +## Область тестирования
- 
+@@ -32,5 +26 @@
 -```powershell
 -.\venv\Scripts\Activate.ps1
 -pip install pytest
 -pytest -v
 -```
 +Существующие проверки охватывают регистрацию/авторизацию, проверки данных, доступ по ролям, видео и ограничения видимости, комментарии, реакции, загрузку MP4, admin actions, logout и ошибочные запросы. Добавлены проверки сортировки/индексов, CSRF, настройки/ротации администратора, запрета FK-нарушений SQLite, viewport и отказа `init-db` на существующей БД.
- 
+@@ -38 +28 @@ pytest -v
 -Если виртуальное окружение ещё не создано:
 +## Параметры безопасного запуска
- 
+@@ -40,7 +30 @@ pytest -v
 -```powershell
 -python -m venv venv
 -.\venv\Scripts\Activate.ps1
@@ -313,41 +305,20 @@ diff --git a/app.py b/app.py
 index 0d00184..6d4cd38 100644
 --- a/app.py
 +++ b/app.py
-@@ -10,6 +10,7 @@ from flask import (
-     redirect, url_for, flash, abort
- )
- from flask_sqlalchemy import SQLAlchemy
+@@ -12,0 +13 @@ from flask_sqlalchemy import SQLAlchemy
 +from flask_wtf.csrf import CSRFProtect
- from flask_login import (
-     LoginManager, UserMixin,
-     login_user, login_required,
-@@ -19,7 +20,8 @@ from werkzeug.security import (
-     generate_password_hash,
-     check_password_hash
- )
+@@ -22 +23,2 @@ from werkzeug.security import (
 -from sqlalchemy import or_
 +from sqlalchemy import Index, case, event, func, inspect as sqlalchemy_inspect, or_
 +from sqlalchemy.orm import joinedload
- 
- 
- 
-@@ -27,6 +29,12 @@ from sqlalchemy import or_
- app = Flask(__name__)
- 
- app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
+@@ -29,0 +32,6 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
 +app.config.update(
 +    SESSION_COOKIE_HTTPONLY=True,
 +    SESSION_COOKIE_SAMESITE="Lax",
 +    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
 +)
 +csrf = CSRFProtect(app)
- 
- app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
-     "DATABASE_URL", "sqlite:///video_hosting.db"
-@@ -41,7 +49,13 @@ os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
- 
- db = SQLAlchemy(app)
- 
+@@ -44 +52,7 @@ db = SQLAlchemy(app)
 -
 +with app.app_context():
 +    if db.engine.dialect.name == "sqlite":
@@ -356,33 +327,19 @@ index 0d00184..6d4cd38 100644
 +            cursor = connection.cursor()
 +            cursor.execute("PRAGMA foreign_keys=ON")
 +            cursor.close()
- 
- 
- login_manager = LoginManager()
-@@ -168,6 +182,11 @@ class Video(db.Model):
-         nullable=False
-     )
- 
+@@ -170,0 +185,5 @@ class Video(db.Model):
 +    __table_args__ = (
 +        Index("ix_video_public_created", "restriction", "created_at"),
 +        Index("ix_video_owner_restriction", "user_id", "restriction"),
 +    )
 +
-     @property
-     def restriction_label(self):
- 
-@@ -256,53 +275,103 @@ class Comment(db.Model):
-         backref="comments"
-     )
- 
+@@ -258,0 +278,3 @@ class Comment(db.Model):
 +    __table_args__ = (
 +        Index("ix_comment_video_created", "video_id", "created_at"),
 +    )
- 
- 
- 
+@@ -262 +283,0 @@ class Comment(db.Model):
 -with app.app_context():
- 
+@@ -263,0 +285,7 @@ with app.app_context():
 +@app.cli.command("init-db")
 +def init_db():
 +    """Initialize an empty database; use migrate-sqlite-indexes for existing SQLite data."""
@@ -390,7 +347,7 @@ index 0d00184..6d4cd38 100644
 +    managed_tables = {"user", "category", "video", "reaction", "comment"}
 +    if existing_tables.intersection(managed_tables):
 +        raise SystemExit("Existing application tables detected. Use flask migrate-sqlite-indexes for SQLite; init-db is for a fresh database only.")
-     db.create_all()
+@@ -265,21 +292,0 @@ with app.app_context():
 -
 -    admin_user = User.query.filter_by(
 -        nickname="admin"
@@ -412,7 +369,7 @@ index 0d00184..6d4cd38 100644
 -    else:
 -        admin_user.role = "admin"
 -
-     if Category.query.count() == 0:
+@@ -287,18 +294,79 @@ with app.app_context():
 -
 -        categories = [
 -            "Игры",
@@ -510,55 +467,25 @@ index 0d00184..6d4cd38 100644
 +    if account is None or account.role != "admin":
 +        raise SystemExit("No administrator with that email exists; no changes made.")
 +    account.password = generate_password_hash(password)
-     db.session.commit()
+@@ -305,0 +374 @@ with app.app_context():
 +    print("Administrator password updated.")
- 
- 
- 
-@@ -349,6 +418,7 @@ def home():
- 
-     videos = (
-         Video.query
+@@ -351,0 +421 @@ def home():
 +        .options(joinedload(Video.author), joinedload(Video.category))
-         .filter_by(restriction="none")
-         .order_by(Video.created_at.desc())
-         .limit(10)
-@@ -367,18 +437,15 @@ def my_videos():
- 
-     videos = (
-         Video.query
+@@ -369,0 +440 @@ def my_videos():
 +        .options(joinedload(Video.category))
-         .filter(
-             Video.user_id == current_user.id,
-             Video.restriction != "ban"
-         )
+@@ -373,0 +445 @@ def my_videos():
 +        .order_by((Video.likes + Video.dislikes).desc(), Video.created_at.desc())
-         .all()
-     )
- 
+@@ -377,5 +448,0 @@ def my_videos():
 -    videos.sort(
 -        key=lambda video: video.likes + video.dislikes,
 -        reverse=True
 -    )
 -
-     return render_template(
-         "my_videos.html",
-         videos=videos
-@@ -783,8 +850,10 @@ def video_detail(video_id):
- 
-     comments = (
-         Comment.query
+@@ -785,0 +853 @@ def video_detail(video_id):
 +        .options(joinedload(Comment.author))
-         .filter_by(video_id=video.id)
-         .order_by(Comment.created_at.desc())
+@@ -787,0 +856 @@ def video_detail(video_id):
 +        .limit(100)
-         .all()
-     )
- 
-@@ -880,18 +949,11 @@ def react_video(video_id):
-             reaction
-         )
- 
+@@ -883,12 +952,5 @@ def react_video(video_id):
 -    db.session.commit()
 -
 -    video.likes = Reaction.query.filter_by(
@@ -576,21 +503,12 @@ index 0d00184..6d4cd38 100644
 +        func.coalesce(func.sum(case((Reaction.is_like.is_(False), 1), else_=0)), 0),
 +    ).filter(Reaction.video_id == video.id).one()
 +    video.likes, video.dislikes = counts
-     db.session.commit()
- 
-     return redirect(
-@@ -900,10 +962,7 @@ def react_video(video_id):
-             video_id=video.id
-         )
-     )
+@@ -903,4 +965 @@ def react_video(video_id):
 -@app.route(
 -    "/logout",
 -    methods=["GET", "POST"]
 -)
 +@app.route("/logout", methods=["POST"])
- @login_required
- def logout():
- 
 diff --git a/locustfile.py b/locustfile.py
 new file mode 100644
 index 0000000..c6d33b5
@@ -710,180 +628,76 @@ diff --git a/templates/admin.html b/templates/admin.html
 index 9d93f91..d216b7b 100644
 --- a/templates/admin.html
 +++ b/templates/admin.html
-@@ -20,6 +20,7 @@
-             <a href="{{ url_for('home') }}">На главную</a>
- 
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -22,0 +23 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выход</button>
-             </form>
-         </nav>
-@@ -71,7 +72,7 @@
- 
-                             <video
-                                 src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+@@ -74 +75 @@
 -                                preload="metadata"
 +                                preload="none" loading="lazy"
-                                 muted>
-                             </video>
- 
-@@ -118,6 +119,7 @@
-                         <form class="admin-form"
-                               action="{{ url_for('set_restriction', video_id=video.id) }}"
-                               method="POST">
+@@ -120,0 +122 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
- 
-                             <select name="restriction">
-                                 <option value="none"
 diff --git a/templates/base.html b/templates/base.html
 index af632a4..89ff174 100644
 --- a/templates/base.html
 +++ b/templates/base.html
-@@ -25,6 +25,7 @@
-             <span>Привет, {{ current_user.nickname }}</span>
- 
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -27,0 +28 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выйти</button>
-             </form>
-         {% else %}
 diff --git a/templates/home.html b/templates/home.html
 index 5edd8a9..86a5801 100644
 --- a/templates/home.html
 +++ b/templates/home.html
-@@ -18,6 +18,7 @@
-             {% endif %}
-             <span>{{ current_user.nickname }}</span>
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -20,0 +21 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выход</button>
-             </form>
-         {% else %}
-@@ -43,7 +44,7 @@
-         {% for video in videos %}
-         <div class="video-card">
-             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
+@@ -46 +47 @@
 -                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
 +                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="none" loading="lazy"></video>
-             </a>
-             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
-                 {{ video.title }}
 diff --git a/templates/login.html b/templates/login.html
 index 786d44b..4de9cfe 100644
 --- a/templates/login.html
 +++ b/templates/login.html
-@@ -10,6 +10,7 @@
-     <h1>Вход в аккаунт</h1>
- 
-     <form method="POST">
+@@ -12,0 +13 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
- 
-         <label>Email</label>
-         <input type="text"
 diff --git a/templates/my_videos.html b/templates/my_videos.html
 index c272e72..367eb62 100644
 --- a/templates/my_videos.html
 +++ b/templates/my_videos.html
-@@ -26,6 +26,7 @@
-             <span>{{ current_user.nickname }}</span>
- 
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -28,0 +29 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выход</button>
-             </form>
-         {% else %}
-@@ -65,7 +66,7 @@
- 
-                             <video
-                                 src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+@@ -68 +69 @@
 -                                preload="metadata">
 +                                preload="none" loading="lazy">
-                             </video>
- 
-                         </a>
 diff --git a/templates/register.html b/templates/register.html
 index d86435b..a6b319f 100644
 --- a/templates/register.html
 +++ b/templates/register.html
-@@ -10,6 +10,7 @@
-     <h1>Регистрация</h1>
- 
-     <form method="POST">
+@@ -12,0 +13 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
- 
-         <label>Никнейм</label>
-         <input type="text"
 diff --git a/templates/upload.html b/templates/upload.html
 index c24a036..5fd1c05 100644
 --- a/templates/upload.html
 +++ b/templates/upload.html
-@@ -25,6 +25,7 @@
-             <span>{{ current_user.nickname }}</span>
- 
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -27,0 +28 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выход</button>
-             </form>
-         {% else %}
-@@ -49,6 +50,7 @@
-     <form method="POST"
-           enctype="multipart/form-data"
-           class="upload-form">
+@@ -51,0 +53 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
- 
-         <div class="form-group">
-             <label for="title">Название ролика <span>*</span></label>
 diff --git a/templates/video.html b/templates/video.html
 index 3b5f31c..21d6840 100644
 --- a/templates/video.html
 +++ b/templates/video.html
-@@ -2,6 +2,7 @@
- <html lang="ru">
- <head>
-     <meta charset="UTF-8">
+@@ -4,0 +5 @@
 +    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-     <title>{{ video.title }} — Видеохостинг</title>
-     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
- </head>
-@@ -18,6 +19,7 @@
-             {% endif %}
-             <span>{{ current_user.nickname }}</span>
-             <form action="{{ url_for('logout') }}" method="POST">
+@@ -20,0 +22 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <button type="submit">Выход</button>
-             </form>
-         {% else %}
-@@ -49,12 +51,14 @@
-     <div class="reactions">
-         {% if current_user.is_authenticated %}
-             <form action="{{ url_for('react_video', video_id=video.id) }}" method="POST" style="margin: 0;">
+@@ -51,0 +54 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <input type="hidden" name="action" value="like">
-                 <button type="submit" class="btn-reaction {% if user_reaction == 'like' %}active{% endif %}">
-                     👍 {{ video.likes }}
-                 </button>
-             </form>
-             <form action="{{ url_for('react_video', video_id=video.id) }}" method="POST" style="margin: 0;">
+@@ -57,0 +61 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <input type="hidden" name="action" value="dislike">
-                 <button type="submit" class="btn-reaction {% if user_reaction == 'dislike' %}active{% endif %}">
-                     👎 {{ video.dislikes }}
-@@ -75,6 +79,7 @@
- 
-         {% if current_user.is_authenticated %}
-             <form method="POST" style="margin-bottom: 20px;">
+@@ -77,0 +82 @@
 +                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                 <textarea name="text" placeholder="Оставьте комментарий..." required></textarea>
-                 <button type="submit" style="margin-top: 8px;">Отправить</button>
-             </form>
 diff --git a/tests/test_app.py b/tests/test_app.py
 index 961056c..e438117 100644
 --- a/tests/test_app.py
 +++ b/tests/test_app.py
-@@ -206,3 +206,134 @@ def test_logout_ends_session(client, helpers):
-     response = client.post("/logout", follow_redirects=True)
-     assert response.status_code == 200
-     assert client.get("/my-videos").status_code in (302, 401)
+@@ -208,0 +209,131 @@ def test_logout_ends_session(client, helpers):
 +
 +
 +def test_reaction_requires_login(client, helpers):
