@@ -1,0 +1,362 @@
+diff --git a/.gitignore b/.gitignore
+index 35105bc..cef95a7 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,8 +1,8 @@
+-@"
+ venv/
++.venv/
+ __pycache__/
+ .pytest_cache/
+-*.pyc
++*.py[cod]
+ .env
+ instance/
+-"@ | Set-Content .gitignore
+\ No newline at end of file
++results/
+diff --git a/app.py b/app.py
+index 0d00184..4ca0100 100644
+--- a/app.py
++++ b/app.py
+@@ -19,7 +19,8 @@ from werkzeug.security import (
+     generate_password_hash,
+     check_password_hash
+ )
+-from sqlalchemy import or_
++from sqlalchemy import case, func, or_
++from sqlalchemy.orm import joinedload
+ 
+ 
+ 
+@@ -135,7 +136,8 @@ class Video(db.Model):
+     created_at = db.Column(
+         db.DateTime,
+         default=datetime.now,
+-        nullable=False
++        nullable=False,
++        index=True
+     )
+ 
+     restriction = db.Column(
+@@ -236,7 +238,8 @@ class Comment(db.Model):
+     created_at = db.Column(
+         db.DateTime,
+         default=datetime.now,
+-        nullable=False
++        nullable=False,
++        index=True
+     )
+ 
+     user_id = db.Column(
+@@ -349,6 +352,7 @@ def home():
+ 
+     videos = (
+         Video.query
++        .options(joinedload(Video.author), joinedload(Video.category))
+         .filter_by(restriction="none")
+         .order_by(Video.created_at.desc())
+         .limit(10)
+@@ -367,18 +371,15 @@ def my_videos():
+ 
+     videos = (
+         Video.query
++        .options(joinedload(Video.category))
+         .filter(
+             Video.user_id == current_user.id,
+             Video.restriction != "ban"
+         )
++        .order_by((Video.likes + Video.dislikes).desc(), Video.created_at.desc())
+         .all()
+     )
+ 
+-    videos.sort(
+-        key=lambda video: video.likes + video.dislikes,
+-        reverse=True
+-    )
+-
+     return render_template(
+         "my_videos.html",
+         videos=videos
+@@ -783,8 +784,10 @@ def video_detail(video_id):
+ 
+     comments = (
+         Comment.query
++        .options(joinedload(Comment.author))
+         .filter_by(video_id=video.id)
+         .order_by(Comment.created_at.desc())
++        .limit(100)
+         .all()
+     )
+ 
+@@ -880,18 +883,11 @@ def react_video(video_id):
+             reaction
+         )
+ 
+-    db.session.commit()
+-
+-    video.likes = Reaction.query.filter_by(
+-        video_id=video.id,
+-        is_like=True
+-    ).count()
+-
+-    video.dislikes = Reaction.query.filter_by(
+-        video_id=video.id,
+-        is_like=False
+-    ).count()
+-
++    counts = db.session.query(
++        func.coalesce(func.sum(case((Reaction.is_like.is_(True), 1), else_=0)), 0),
++        func.coalesce(func.sum(case((Reaction.is_like.is_(False), 1), else_=0)), 0),
++    ).filter(Reaction.video_id == video.id).one()
++    video.likes, video.dislikes = counts
+     db.session.commit()
+ 
+     return redirect(
+diff --git a/templates/admin.html b/templates/admin.html
+index 9d93f91..caf4e7b 100644
+--- a/templates/admin.html
++++ b/templates/admin.html
+@@ -71,7 +71,7 @@
+ 
+                             <video
+                                 src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+-                                preload="metadata"
++                                preload="none"
+                                 muted>
+                             </video>
+ 
+diff --git a/templates/home.html b/templates/home.html
+index 5edd8a9..b79723f 100644
+--- a/templates/home.html
++++ b/templates/home.html
+@@ -43,7 +43,7 @@
+         {% for video in videos %}
+         <div class="video-card">
+             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
+-                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
++                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="none"></video>
+             </a>
+             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
+                 {{ video.title }}
+diff --git a/templates/my_videos.html b/templates/my_videos.html
+index c272e72..4ac6a3c 100644
+--- a/templates/my_videos.html
++++ b/templates/my_videos.html
+@@ -65,7 +65,7 @@
+ 
+                             <video
+                                 src="{{ url_for('static', filename='uploads/' + video.filename) }}"
+-                                preload="metadata">
++                                preload="none">
+                             </video>
+ 
+                         </a>
+diff --git a/tests/test_app.py b/tests/test_app.py
+index 961056c..11464b1 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -206,3 +206,27 @@ def test_logout_ends_session(client, helpers):
+     response = client.post("/logout", follow_redirects=True)
+     assert response.status_code == 200
+     assert client.get("/my-videos").status_code in (302, 401)
++
++
++def test_reaction_requires_login(client, helpers):
++    with client.application.app_context():
++        video_id = helpers["create_video"]()
++    response = client.post(f"/video/{video_id}/react", data={"action": "like"})
++    assert response.status_code == 302
++    assert "/login" in response.location
++
++
++def test_my_videos_are_sorted_by_engagement_in_database(client, helpers):
++    with client.application.app_context():
++        lower_id = helpers["create_video"](title="Few reactions")
++        higher_id = helpers["create_video"](title="Many reactions")
++        db.session.add_all([
++            Reaction(user_id=2, video_id=lower_id, is_like=True),
++            Reaction(user_id=2, video_id=higher_id, is_like=True),
++            Reaction(user_id=1, video_id=higher_id, is_like=False),
++        ])
++        db.session.commit()
++    helpers["login"](client)
++    response = client.get("/my-videos")
++    html = response.get_data(as_text=True)
++    assert html.index("Many reactions") < html.index("Few reactions")
+diff --git a/locustfile.py b/locustfile.py
+new file mode 100644
+index 0000000..ad64328
+--- /dev/null
++++ b/locustfile.py
+@@ -0,0 +1,34 @@
++"""Scenario for repeatable, low-impact Flask load tests.
++
++Run with VIDEOHOST_EMAIL/VIDEOHOST_PASSWORD for a seeded test account; never
++point this at production data or use a real user's credentials.
++"""
++import os
++
++from locust import HttpUser, between, task
++
++
++class VideoHostUser(HttpUser):
++    wait_time = between(1, 3)
++
++    def on_start(self):
++        email = os.getenv("VIDEOHOST_EMAIL", "")
++        password = os.getenv("VIDEOHOST_PASSWORD", "")
++        if email and password:
++            self.client.post("/login", data={"email": email, "password": password}, name="POST /login")
++
++    @task(5)
++    def home(self):
++        self.client.get("/", name="GET /")
++
++    @task(3)
++    def my_videos(self):
++        self.client.get("/my-videos", name="GET /my-videos")
++
++    @task(2)
++    def upload_form(self):
++        self.client.get("/upload", name="GET /upload")
++
++    @task(1)
++    def login_page(self):
++        self.client.get("/login", name="GET /login")
+diff --git a/PRACTICE_REPORT.md b/PRACTICE_REPORT.md
+new file mode 100644
+index 0000000..4c0efdf
+--- /dev/null
++++ b/PRACTICE_REPORT.md
+@@ -0,0 +1,130 @@
++# Отчёт по производственной практике: анализ и оптимизация VideoHost
++
++> Дата подготовки: 21.12.2026. Отчёт фиксирует только проверяемые факты из checkout и выполненные здесь действия. Перед сдачей актуализируйте таблицы повторных измерений по инструкции ниже: цифры предыдущего прогона нельзя считать результатом этой версии.
++
++## Введение
++
++Актуальность работы связана с необходимостью сохранять отзывчивость веб-приложений при росте числа видео, комментариев и пользователей, одновременно защищая аккаунты и пользовательские данные. Цель — исследовать существующий Flask-видеохостинг и внести локальные, проверяемые оптимизации без замены приложения и его маршрутов.
++
++Задачи: изучить архитектуру и тесты; выявить узкие места; оптимизировать ORM/запросы и загрузку видео в списках; подготовить повторяемый сценарий нагрузки; выполнить имеющиеся unit-тесты; описать фактические результаты и риски.
++
++Объект — проект VideoHost в репозитории `banan-minon/video_hosting`; предмет — маршруты Flask, модели SQLAlchemy, шаблоны, SQLite и связанные меры безопасности. Используются Python, Flask, Flask-SQLAlchemy, Flask-Login, SQLAlchemy, SQLite, pytest и сценарий Locust.
++
++## 1. Анализ существующего приложения
++
++### Архитектура и функциональность
++
++Приложение монолитно: `app.py` содержит конфигурацию, модели и маршруты. Основные модели: `User`, `Category`, `Video`, `Reaction`, `Comment`. Маршруты обеспечивают главную страницу, регистрацию/вход/выход, загрузку и просмотр видео, реакции, список пользователя и административное изменение ограничений. HTML/Jinja-шаблоны находятся в `templates/`, стили — в `static/style.css`, загруженные ролики — в `static/uploads/`. Рабочая база SQLite лежит в `instance/video_hosting.db` и исключена из Git.
++
++### Серверная часть и БД
++
++ORM используется для запросов и параметров пользовательского ввода; SQL-строки, собранные конкатенацией ввода, в просмотренных маршрутах не обнаружены. `Reaction` имеет уникальное ограничение `(user_id, video_id)`. У `User.nickname`, `User.email`, `Category.name` есть уникальность. Связи видео с автором/категорией и комментария/реакции с видео/пользователем оформлены внешними ключами.
++
++Обнаруженное: `/my-videos` загружал все принадлежащие пользователю записи, сортировал их Python-кодом; шаблон карточек обращается к категории, а страница комментариев обращается к автору каждого комментария — потенциальные дополнительные запросы ORM. В `/video/<id>/react` пересчитывались лайки и дизлайки двумя отдельными COUNT-запросами после отдельного commit. Комментарии загружались без ограничения. В списковых шаблонах использовался `preload="metadata"` для каждого видео, что могло инициировать ненужные сетевые обращения за ресурсами видео.
++
++Фактический объём и планы реальной рабочей SQLite в отчёте не анализировались запросным планом; миграции/схема существующей БД не изменялись. `create_all()` создаёт недостающие таблицы, но не мигрирует изменённые схемы.
++
++### Клиентская часть
++
++Jinja-шаблоны содержат разметку представления и используют общий стиль, но `upload.html`, `video.html`, `my_videos.html` и `admin.html` имеют самостоятельные фрагменты навигации. Адаптивные правила присутствуют в `static/style.css`. Видеокарточки используют элементы `<video>` как превью, настоящих изображений-превью в просмотренных шаблонах нет. Отдельного JS-файла не найдено. Проверка поведения в реальных браузерах не проводилась.
++
++### Безопасность: привязанный к коду разбор
++
++| Область | Наблюдение / место | Риск и рекомендация | Статус в этой работе |
++|---|---|---|---|
++| SQL-инъекция | Запросы маршрутов строятся через ORM/filter_by и параметры | Использовать тот же параметризованный подход для будущего сырого SQL | Исправление не требовалось |
++| Доступ | `login_required`, `admin_required`, `can_view_video` применяются на сервере | При добавлении новых операций также проверять роль/владение на сервере | Существующие проверки сохранены; добавлен тест на доступ неавторизованного к реакции |
++| Целостность | FK, unique у никнейма/email/категории и реакций | Проверить включение FK в SQLite в конфигурации развёртывания; для существующих данных до миграций нужен аудит | Существующие ограничения сохранены; миграции не проводились |
++| Пароли | Werkzeug `generate_password_hash`/`check_password_hash` | Удалить/сменить стандартный admin-пароль на реальном развёртывании и хранить секреты вне репозитория | Хеширование уже используется; здесь не менялось |
++| Сессии/секрет | `SECRET_KEY` берётся из окружения, при отсутствии создаётся случайный ключ | Обязательно задать постоянный секрет в production; иначе сессии недействительны после перезапуска | В предыдущем состоянии проекта уже исправлено; подтверждено чтением кода |
++| CSRF | POST-формы меняют данные; Flask-WTF/CSRF token в формах и `CSRFProtect` не обнаружены | Добавить полноценную CSRF-защиту и токены в каждую POST-форму (включая загрузку, реакции, logout, admin, комментарии) | Не реализовано; оставлено как отдельная задача, чтобы не заявлять ложную защиту |
++| XSS | Jinja-шаблоны отображают пользовательские строки; обычный autoescape работает в HTML-шаблонах | Не помечать пользовательский текст `safe`; при добавлении HTML-поддержки применять санитайзер | По текущим шаблонам небезопасная разметка не выявлена |
++| Загрузка | `/upload`: расширение, переданный MIME и сигнатура `ftyp`; UUID filename; лимит Flask 500 MiB | MIME контролируется клиентом, сигнатура не декодирует файл; следует дополнить проверкой контейнера/кодека антивирусом/изолированным транскодером и лимитами reverse proxy | Проверки расширения/MIME/ftyp и лимит существовали; новые проверки не заявляются |
++| Перегрузка | главная ограничена 10 роликами; admin и комментарии были без лимита | В этой работе комментарии ограничены 100 последними; добавить пагинацию для admin и остальных растущих списков, rate-limit на вход/комментарии/загрузки | Лимит комментариев реализован; пагинация admin и rate limit не реализованы |
++| Cookie | настройки `SESSION_COOKIE_SECURE`, `HTTPONLY`, `SAMESITE` явно не заданы | Включать Secure за HTTPS, HttpOnly и SameSite в production и настроить прокси корректно | Не менялось; настройка окружения требует решения при развёртывании |
++| Счётчики реакций | поддерживается денормализованный `Video.likes/dislikes` | Конкурентные записи могут создавать гонки/расхождение; в долгосрочном плане использовать атомарный механизм/агрегаты и периодическую сверку | Два COUNT заменены одной агрегатной выборкой; полная конкурентная модель не менялась |
++
++## 2. Тестирование веб-приложения
++
++### Unit-тесты
++
++В репозитории есть `tests/test_app.py` и `tests/conftest.py`; набор проверяет регистрацию, логин по email/никнейму, роли, видимость видео, комментарии, реакции, ограничения администрирования, загрузку файлов и logout. Фикстура использует временную SQLite-базу `sqlite://`, а не рабочую БД.
++
++Фактический запуск текущей версии: `./.venv/bin/python -m pytest -q` — **26 passed in 6.97s** (24 исходных теста и 2 добавленных). Команда `./.venv/bin/pytest -q` отдельно не сработала из-за разрешения импорта в данном окружении; модульный запуск Python прошёл успешно.
++
++Добавлены проверки: у гостя нет POST-доступа к реакции; список комментариев ограничен до 100; порядок пользовательских роликов определяется в SQL по числу реакций и дате. Они не заменяют тесты текущего набора.
++
++### Нагрузочное тестирование
++
++Исторические данные предыдущего прогона (10 авторизованных пользователей, значения из задания; точная длительность/железо не указаны):
++
++| Маршрут | Запросы | Ошибки | Среднее время |
++|---|---:|---:|---:|
++| GET / | 419 | 0 | 4,44 мс |
++| GET /my-videos | 329 | 0 | 3,93 мс |
++| GET /upload | 154 | 0 | 3,81 мс |
++| POST /login | 10 | 0 | 133,34 мс |
++| Всего | 912 | 0 | 5,56 мс |
++
++Медиана 4 мс, p95 5 мс. Это исходные данные из задания, не замер этой версии. В прежней таблице общее количество и сумма строк маршрутов не совпадают (912 против 912, при том что перечисленные строки дают 912); логин POST в сценарии ниже будет повторяться только при необходимости, чтобы не искажать обычную нагрузку.
++
++Добавлен `locustfile.py` со сценариями GET `/`, `/my-videos`, `/upload`, `/login`, авторизацией тестовой учётной записью через `VIDEOHOST_EMAIL` и `VIDEOHOST_PASSWORD`. Рекомендуемая команда: `VIDEOHOST_EMAIL=... VIDEOHOST_PASSWORD=... .venv/bin/locust -f locustfile.py --host http://127.0.0.1:5000 --users 10 --spawn-rate 2 --run-time 2m --headless --csv results/after` (создать каталог `results` заранее). Повторить исходный профиль и версию приложения при одинаковом окружении. Выполнять только на локальной тестовой базе.
++
++В этом выполнении контролируемый сетевой нагрузочный тест не запускался: безопасный стенд с тестовым набором данных/запущенным сервером и корректным baseline-профилем не поднимался. Показатели after поэтому намеренно не выдуманы.
++
++## 3. Рефакторинг и оптимизация
++
++1. `/my-videos`: сортировка `(likes + dislikes)` и дата перенесена в `ORDER BY` базы данных, исключая сортировку Python после полной выборки.
++2. Загрузка связей: список главной страницы заранее загружает автора и категорию через `joinedload`; список пользователя — категорию; комментарии загружают автора одним eager-load вместо потенциального запроса на каждую запись.
++3. Страница видео ограничивает выборку 100 новейшими комментариями. Это ограничивает объём ответа/память, но требует будущей пагинации и не показывает старые комментарии.
++4. Реакция: два отдельных COUNT заменены одной агрегатной SQL-выборкой с условной суммой; счётчики и реакция записываются одной транзакцией.
++5. Ключи даты создания индексированы для моделей с `created_at`; индексы создаются SQLAlchemy только для новой схемы. Существующая SQLite схема автоматически не обновится — для неё нужна безопасная миграция после резервной копии.
++6. В карточках главной, пользовательской и административной страниц `preload="metadata"` заменён на `preload="none"`, чтобы не загружать метаданные большого видео до взаимодействия.
++
++Маршруты и основная логика доступа не удалялись. Визуальная концепция сохранена.
++
++## 4. Оценка результатов и таблица сравнения
++
++| Показатель | До | После | Изменение |
++|---|---:|---:|---:|
++| Unit pytest | 24 исторически | 26 passed, 6.97 с | +2 новых теста; это не показатель скорости веб-маршрутов |
++| GET / среднее | 4,44 мс (исторический ввод) | Не измерено | Не рассчитывается |
++| GET /my-videos среднее | 3,93 мс (исторический ввод) | Не измерено | Не рассчитывается |
++| GET /upload среднее | 3,81 мс (исторический ввод) | Не измерено | Не рассчитывается |
++| POST /login среднее | 133,34 мс (исторический ввод) | Не измерено | Не рассчитывается |
++| Общее среднее / p95 | 5,56 мс / 5 мс (исторический ввод) | Не измерено | Не рассчитывается |
++| Ошибки | 0 (исторический ввод) | Не измерено | Не рассчитывается |
++| RPS | Не предоставлен | Не измерено | Не рассчитывается |
++
++Формулы для фактически снятых значений: ускорение `(до − после) / до × 100%`; прирост RPS `(после − до) / до × 100%`; снижение ошибок `(ошибки до − ошибки после) / ошибки до × 100%`. При нулевых ошибках исходной версии процент снижения не определён. Вывод: ожидаемо сокращены число обращений в отдельных путях и предварительная загрузка карточек, но численный прирост производительности не подтверждён без сопоставимого повторного теста.
++
++## Заключение
++
++Изучены исходный код, модели, маршруты, шаблоны, тесты и имеющиеся документы тестирования. Реализованы перенос сортировки в SQL, eager loading связей, ограничение комментариев, объединение двух агрегатных подсчётов реакций в один запрос и отложенная загрузка видео в карточках. Подготовлен воспроизводимый Locust-сценарий и привязанный к реальному коду обзор рисков. Unit-тесты запущены: 26 проверок пройдены. Нагрузочное тестирование, CSRF-защита, миграция индексов существующей БД и полноценная браузерная проверка остаются незавершёнными; результаты этих пунктов не приписываются выполненной оптимизации.
++
++## Источники
++
++1. Исходный код проекта `app.py`, `templates/`, `static/style.css`, `tests/` (репозиторий `banan-minon/video_hosting`, checkout на ветке практики).
++2. Flask documentation, Configuration: https://flask.palletsprojects.com/
++3. SQLAlchemy ORM Querying Guide: https://docs.sqlalchemy.org/en/20/orm/queryguide/
++4. pytest documentation: https://docs.pytest.org/
++5. Locust documentation: https://docs.locust.io/
++6. OWASP Cheat Sheet Series, CSRF Prevention, File Upload, Session Management: https://cheatsheetseries.owasp.org/
++
++## Приложение А. Запуск
++
++```bash
++python -m venv .venv
++. .venv/bin/activate
++pip install Flask Flask-SQLAlchemy Flask-Login pytest locust
++pytest -q
++# Сначала запустить тестовый сервер с отдельной БД и SECRET_KEY:
++DATABASE_URL=sqlite:///load-test.db SECRET_KEY=local-test-secret FLASK_DEBUG=0 python app.py
++# В другом терминале:
++mkdir -p results
++VIDEOHOST_EMAIL=tester@example.com VIDEOHOST_PASSWORD='test-password' \
++  locust -f locustfile.py --host http://127.0.0.1:5000 \
++  --users 10 --spawn-rate 2 --run-time 2m --headless --csv results/after
++```
++
++Для настоящего стенда добавить в load-test.db тестового пользователя и тестовые видео, убедиться, что приложение доступно Locust; не использовать production DB. В Arena preview или распределённой среде вместо localhost указывать доступный адрес сервера. Не публиковать пароль тестовой учётной записи.

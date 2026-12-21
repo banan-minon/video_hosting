@@ -43,7 +43,7 @@
         {% for video in videos %}
         <div class="video-card">
             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-thumb">
-                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="metadata"></video>
+                <video src="{{ url_for('static', filename='uploads/' + video.filename) }}" preload="none"></video>
             </a>
             <a href="{{ url_for('video_detail', video_id=video.id) }}" class="video-card-title">
                 {{ video.title }}

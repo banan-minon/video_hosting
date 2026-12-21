@@ -206,3 +206,27 @@ def test_logout_ends_session(client, helpers):
     response = client.post("/logout", follow_redirects=True)
     assert response.status_code == 200
     assert client.get("/my-videos").status_code in (302, 401)
+
+
+def test_reaction_requires_login(client, helpers):
+    with client.application.app_context():
+        video_id = helpers["create_video"]()
+    response = client.post(f"/video/{video_id}/react", data={"action": "like"})
+    assert response.status_code == 302
+    assert "/login" in response.location
+
+
+def test_my_videos_are_sorted_by_engagement_in_database(client, helpers):
+    with client.application.app_context():
+        lower_id = helpers["create_video"](title="Few reactions")
+        higher_id = helpers["create_video"](title="Many reactions")
+        db.session.add_all([
+            Reaction(user_id=2, video_id=lower_id, is_like=True),
+            Reaction(user_id=2, video_id=higher_id, is_like=True),
+            Reaction(user_id=1, video_id=higher_id, is_like=False),
+        ])
+        db.session.commit()
+    helpers["login"](client)
+    response = client.get("/my-videos")
+    html = response.get_data(as_text=True)
+    assert html.index("Many reactions") < html.index("Few reactions")

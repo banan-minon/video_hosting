@@ -19,7 +19,8 @@ from werkzeug.security import (
     generate_password_hash,
     check_password_hash
 )
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import joinedload
 
 
 
@@ -135,7 +136,8 @@ class Video(db.Model):
     created_at = db.Column(
         db.DateTime,
         default=datetime.now,
-        nullable=False
+        nullable=False,
+        index=True
     )
 
     restriction = db.Column(
@@ -236,7 +238,8 @@ class Comment(db.Model):
     created_at = db.Column(
         db.DateTime,
         default=datetime.now,
-        nullable=False
+        nullable=False,
+        index=True
     )
 
     user_id = db.Column(
@@ -349,6 +352,7 @@ def home():
 
     videos = (
         Video.query
+        .options(joinedload(Video.author), joinedload(Video.category))
         .filter_by(restriction="none")
         .order_by(Video.created_at.desc())
         .limit(10)
@@ -367,16 +371,13 @@ def my_videos():
 
     videos = (
         Video.query
+        .options(joinedload(Video.category))
         .filter(
             Video.user_id == current_user.id,
             Video.restriction != "ban"
         )
+        .order_by((Video.likes + Video.dislikes).desc(), Video.created_at.desc())
         .all()
-    )
-
-    videos.sort(
-        key=lambda video: video.likes + video.dislikes,
-        reverse=True
     )
 
     return render_template(
@@ -783,8 +784,10 @@ def video_detail(video_id):
 
     comments = (
         Comment.query
+        .options(joinedload(Comment.author))
         .filter_by(video_id=video.id)
         .order_by(Comment.created_at.desc())
+        .limit(100)
         .all()
     )
 
@@ -880,18 +883,11 @@ def react_video(video_id):
             reaction
         )
 
-    db.session.commit()
-
-    video.likes = Reaction.query.filter_by(
-        video_id=video.id,
-        is_like=True
-    ).count()
-
-    video.dislikes = Reaction.query.filter_by(
-        video_id=video.id,
-        is_like=False
-    ).count()
-
+    counts = db.session.query(
+        func.coalesce(func.sum(case((Reaction.is_like.is_(True), 1), else_=0)), 0),
+        func.coalesce(func.sum(case((Reaction.is_like.is_(False), 1), else_=0)), 0),
+    ).filter(Reaction.video_id == video.id).one()
+    video.likes, video.dislikes = counts
     db.session.commit()
 
     return redirect(
