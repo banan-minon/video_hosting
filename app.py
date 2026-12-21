@@ -10,6 +10,7 @@ from flask import (
     redirect, url_for, flash, abort
 )
 from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect
 from flask_login import (
     LoginManager, UserMixin,
     login_user, login_required,
@@ -19,7 +20,7 @@ from werkzeug.security import (
     generate_password_hash,
     check_password_hash
 )
-from sqlalchemy import case, func, or_
+from sqlalchemy import Index, case, event, func, inspect as sqlalchemy_inspect, or_
 from sqlalchemy.orm import joinedload
 
 
@@ -28,6 +29,12 @@ from sqlalchemy.orm import joinedload
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
+)
+csrf = CSRFProtect(app)
 
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///video_hosting.db"
@@ -42,7 +49,13 @@ os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
 db = SQLAlchemy(app)
 
-
+with app.app_context():
+    if db.engine.dialect.name == "sqlite":
+        @event.listens_for(db.engine, "connect")
+        def enable_sqlite_foreign_keys(connection, _record):
+            cursor = connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
 
 
 login_manager = LoginManager()
@@ -136,8 +149,7 @@ class Video(db.Model):
     created_at = db.Column(
         db.DateTime,
         default=datetime.now,
-        nullable=False,
-        index=True
+        nullable=False
     )
 
     restriction = db.Column(
@@ -168,6 +180,11 @@ class Video(db.Model):
         db.Integer,
         default=0,
         nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_video_public_created", "restriction", "created_at"),
+        Index("ix_video_owner_restriction", "user_id", "restriction"),
     )
 
     @property
@@ -238,8 +255,7 @@ class Comment(db.Model):
     created_at = db.Column(
         db.DateTime,
         default=datetime.now,
-        nullable=False,
-        index=True
+        nullable=False
     )
 
     user_id = db.Column(
@@ -259,53 +275,103 @@ class Comment(db.Model):
         backref="comments"
     )
 
+    __table_args__ = (
+        Index("ix_comment_video_created", "video_id", "created_at"),
+    )
 
 
 
-with app.app_context():
 
+@app.cli.command("init-db")
+def init_db():
+    """Initialize an empty database; use migrate-sqlite-indexes for existing SQLite data."""
+    existing_tables = set(sqlalchemy_inspect(db.engine).get_table_names())
+    managed_tables = {"user", "category", "video", "reaction", "comment"}
+    if existing_tables.intersection(managed_tables):
+        raise SystemExit("Existing application tables detected. Use flask migrate-sqlite-indexes for SQLite; init-db is for a fresh database only.")
     db.create_all()
-
-    admin_user = User.query.filter_by(
-        nickname="admin"
-    ).first()
-
-    if not admin_user:
-
-        admin_user = User(
-            nickname="admin",
-            email="admin@wsr.ru",
-            password=generate_password_hash(
-                "oiSD$83s4Fda23d_S23"
-            ),
-            role="admin"
-        )
-
-        db.session.add(admin_user)
-
-    else:
-        admin_user.role = "admin"
-
     if Category.query.count() == 0:
+        db.session.add_all([
+            Category(name=name)
+            for name in ("Игры", "Музыка", "Образование", "Юмор", "Технологии", "Спорт")
+        ])
+        db.session.commit()
+    print("Database initialized; existing records were preserved.")
 
-        categories = [
-            "Игры",
-            "Музыка",
-            "Образование",
-            "Юмор",
-            "Технологии",
-            "Спорт"
-        ]
 
-        for category_name in categories:
+@app.cli.command("migrate-sqlite-indexes")
+def migrate_sqlite_indexes():
+    """Back up the SQLite file and safely add the query-supporting indexes."""
+    import sqlite3
+    from datetime import timezone
 
-            category = Category(
-                name=category_name
-            )
+    if not db.engine.url.drivername.startswith("sqlite"):
+        raise SystemExit("This migration supports SQLite databases only.")
+    source = db.engine.raw_connection()
+    try:
+        cursor = source.cursor()
+        database_path = cursor.execute("PRAGMA database_list").fetchone()[2]
+        if not database_path:
+            raise SystemExit("In-memory SQLite has no file to back up; no migration performed.")
+        backup_path = f"{database_path}.backup-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+        backup = sqlite3.connect(backup_path)
+        try:
+            source.backup(backup)
+        finally:
+            backup.close()
+        required = {"video", "comment"}
+        existing_tables = {row[0] for row in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not required.issubset(existing_tables):
+            raise SystemExit("Expected video/comment tables were not found; run flask init-db first.")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_video_public_created ON video (restriction, created_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_video_owner_restriction ON video (user_id, restriction)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_comment_video_created ON comment (video_id, created_at)")
+        source.commit()
+        print(f"Indexes applied. Backup: {backup_path}")
+    except Exception:
+        source.rollback()
+        raise
+    finally:
+        source.close()
 
-            db.session.add(category)
 
+@app.cli.command("init-admin")
+def init_admin():
+    """Create an initial administrator from environment variables once."""
+    nickname = os.environ.get("ADMIN_NICKNAME", "").strip()
+    email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    password = os.environ.get("ADMIN_PASSWORD", "")
+    if not nickname or not email or not password:
+        raise SystemExit("Set ADMIN_NICKNAME, ADMIN_EMAIL and ADMIN_PASSWORD before running init-admin.")
+    if len(password) < 12:
+        raise SystemExit("ADMIN_PASSWORD must contain at least 12 characters.")
+    if User.query.filter(or_(User.nickname == nickname, User.email == email)).first():
+        raise SystemExit("An account with that nickname or email already exists; no changes made.")
+    db.session.add(User(
+        nickname=nickname,
+        email=email,
+        password=generate_password_hash(password),
+        role="admin",
+    ))
     db.session.commit()
+    print("Administrator account created.")
+
+
+@app.cli.command("reset-admin-password")
+def reset_admin_password():
+    """Rotate an existing administrator password without echoing it."""
+    email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    password = os.environ.get("ADMIN_PASSWORD", "")
+    if not email or not password:
+        raise SystemExit("Set ADMIN_EMAIL and ADMIN_PASSWORD before rotating the admin password.")
+    if len(password) < 12:
+        raise SystemExit("ADMIN_PASSWORD must contain at least 12 characters.")
+    account = User.query.filter_by(email=email).first()
+    if account is None or account.role != "admin":
+        raise SystemExit("No administrator with that email exists; no changes made.")
+    account.password = generate_password_hash(password)
+    db.session.commit()
+    print("Administrator password updated.")
 
 
 
@@ -896,10 +962,7 @@ def react_video(video_id):
             video_id=video.id
         )
     )
-@app.route(
-    "/logout",
-    methods=["GET", "POST"]
-)
+@app.route("/logout", methods=["POST"])
 @login_required
 def logout():
 

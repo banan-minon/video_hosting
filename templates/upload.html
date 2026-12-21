@@ -25,6 +25,7 @@
             <span>{{ current_user.nickname }}</span>
 
             <form action="{{ url_for('logout') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit">Выход</button>
             </form>
         {% else %}
@@ -49,6 +50,7 @@
     <form method="POST"
           enctype="multipart/form-data"
           class="upload-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-group">
             <label for="title">Название ролика <span>*</span></label>

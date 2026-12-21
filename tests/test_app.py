@@ -230,3 +230,110 @@ def test_my_videos_are_sorted_by_engagement_in_database(client, helpers):
     response = client.get("/my-videos")
     html = response.get_data(as_text=True)
     assert html.index("Many reactions") < html.index("Few reactions")
+
+
+def test_state_changing_post_without_csrf_token_is_rejected(client):
+    client.application.config["WTF_CSRF_ENABLED"] = True
+    response = client.post("/login", data={"email": "tester@example.com", "password": "secret123"})
+    assert response.status_code == 400
+    assert "CSRF" in response.get_data(as_text=True)
+
+
+def test_csrf_token_from_form_allows_valid_post(client):
+    import re
+
+    client.application.config["WTF_CSRF_ENABLED"] = True
+    form = client.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', form.get_data(as_text=True))
+    assert token is not None
+    response = client.post("/login", data={
+        "email": "tester@example.com",
+        "password": "secret123",
+        "csrf_token": token.group(1),
+    }, follow_redirects=True)
+    assert response.status_code == 200
+    assert b"tester" in response.data
+
+
+def test_csrf_protects_each_state_changing_route(client):
+    client.application.config["WTF_CSRF_ENABLED"] = True
+    targets = [
+        ("/register", {}),
+        ("/login", {}),
+        ("/logout", {}),
+        ("/upload", {}),
+        ("/video/1", {"text": "comment"}),
+        ("/video/1/react", {"action": "like"}),
+        ("/admin/video/1/restrict", {"restriction": "ban"}),
+    ]
+    for path, data in targets:
+        response = client.post(path, data=data)
+        assert response.status_code == 400, path
+
+
+def test_video_and_comment_indexes_match_query_filters():
+    video_indexes = {tuple(column.name for column in index.columns) for index in Video.__table__.indexes}
+    comment_indexes = {tuple(column.name for column in index.columns) for index in Comment.__table__.indexes}
+    assert ("restriction", "created_at") in video_indexes
+    assert ("user_id", "restriction") in video_indexes
+    assert ("video_id", "created_at") in comment_indexes
+
+
+def test_logout_does_not_mutate_state_on_get(client, helpers):
+    helpers["login"](client)
+    assert client.get("/logout").status_code == 405
+    assert client.get("/my-videos").status_code == 200
+
+
+def test_init_admin_uses_environment_and_never_prints_password(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_NICKNAME", "bootstrapadmin")
+    monkeypatch.setenv("ADMIN_EMAIL", "bootstrap@example.test")
+    monkeypatch.setenv("ADMIN_PASSWORD", "private-test-password-123")
+    result = client.application.test_cli_runner().invoke(args=["init-admin"])
+    assert result.exit_code == 0
+    assert "private-test-password-123" not in result.output
+    with client.application.app_context():
+        created = User.query.filter_by(nickname="bootstrapadmin").one()
+        assert created.role == "admin"
+        assert created.password != "private-test-password-123"
+
+
+def test_init_db_refuses_existing_application_database_without_changes(client):
+    result = client.application.test_cli_runner().invoke(args=["init-db"])
+    assert result.exit_code == 1
+    assert "Existing application tables detected" in result.output
+    with client.application.app_context():
+        assert User.query.filter_by(email="tester@example.com").count() == 1
+
+
+def test_reset_admin_password_rotates_only_existing_admin_without_echo(client, monkeypatch):
+    from werkzeug.security import check_password_hash
+
+    monkeypatch.setenv("ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD", "rotated-admin-test-password")
+    result = client.application.test_cli_runner().invoke(args=["reset-admin-password"])
+    assert result.exit_code == 0
+    assert "rotated-admin-test-password" not in result.output
+    with client.application.app_context():
+        admin = User.query.filter_by(email="admin@example.com").one()
+        assert check_password_hash(admin.password, "rotated-admin-test-password")
+
+
+def test_sqlite_enforces_declared_foreign_keys(client):
+    from sqlalchemy.exc import IntegrityError
+
+    with client.application.app_context():
+        db.session.add(Reaction(user_id=99999, video_id=99999, is_like=True))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+        else:
+            raise AssertionError("SQLite accepted a reaction with missing foreign keys")
+
+
+def test_video_page_has_mobile_viewport_metadata(client, helpers):
+    with client.application.app_context():
+        video_id = helpers["create_video"]()
+    response = client.get(f"/video/{video_id}")
+    assert b'name="viewport" content="width=device-width, initial-scale=1.0"' in response.data
