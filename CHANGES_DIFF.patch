@@ -14,7 +14,7 @@ index 35105bc..cef95a7 100644
 \ No newline at end of file
 +results/
 diff --git a/DEFECTS.md b/DEFECTS.md
-index a1da55e..a957e60 100644
+index a1da55e..a4f714c 100644
 --- a/DEFECTS.md
 +++ b/DEFECTS.md
 @@ -8 +8,2 @@
@@ -25,7 +25,7 @@ index a1da55e..a957e60 100644
 -## Важное замечание
 -Автоматический набор тестов подготовлен, но в среде анализа не удалось запустить его: здесь отсутствуют Flask и Flask-SQLAlchemy, а доступ к установке пакетов недоступен. Поэтому фактические результаты появятся после запуска `pytest -v` на компьютере, где установлены зависимости проекта. Не отмечайте тесты как пройденные до такого запуска.
 +## Проверки
-+Последний фактический запуск: `python -m pytest -q` — 34 теста прошли; Locust проверен на отдельной SQLite-базе для authenticated и anonymous сценариев. Результаты нагрузочного замера приведены в `PRACTICE_REPORT.md` и CSV-артефактах. Полный production нагрузочный прогон и браузерную проверку не выполняли.
++Последний фактический запуск: `python -m pytest -q` — 36 тестов прошли; Locust проверен на отдельной SQLite-базе для authenticated и anonymous сценариев. Результаты нагрузочного замера приведены в `PRACTICE_REPORT.md` и CSV-артефактах. Полный production нагрузочный прогон и браузерную проверку не выполняли.
 diff --git a/LOAD_TEST_ANONYMOUS.csv b/LOAD_TEST_ANONYMOUS.csv
 new file mode 100644
 index 0000000..0fb6881
